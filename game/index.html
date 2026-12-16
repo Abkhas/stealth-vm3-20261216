@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BLINDEYE AUCTION — every warden has a price</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #241d12; min-height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    font-family: system-ui, sans-serif; }
+  canvas { width: min(100vw, 160vh); height: auto; display: block;
+    box-shadow: 0 18px 60px rgba(0,0,0,.55); border-radius: 6px; }
+</style>
+</head>
+<body>
+<canvas id="game" width="1024" height="640"
+  aria-label="BLINDEYE AUCTION stealth game. WASD to move, E to bribe the nearest warden."></canvas>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
