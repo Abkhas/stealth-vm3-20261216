@@ -39,20 +39,37 @@ export function decisionOptions(run, zone) {
   return opts;
 }
 
+// Cone state is the stealth language: calm amber, SEARCHING orange
+// (alert >= .35, "?" badge), HUNTING red (alert >= .75, "!" badge).
+export function coneState(w) {
+  return w.alert >= 0.75 ? "hunting" : w.alert >= 0.35 ? "searching" : "calm";
+}
 function drawCone(c, w) {
   const k = KINDS[w.kind], x = SX + w.x, y = SY + w.y;
-  if (w.paid) return;
+  if (w.paid) return; // a bought eye casts no cone — that IS the product
+  const st = coneState(w);
   if (w.kind === "hound") {
-    c.strokeStyle = "rgba(107,74,47,.75)"; c.lineWidth = 2.5; c.setLineDash([7, 6]);
+    const col = st === "hunting" ? "179,57,46" : st === "searching" ? "211,84,0" : "107,74,47";
+    c.strokeStyle = `rgba(${col},.9)`; c.lineWidth = st === "calm" ? 2.5 : 4; c.setLineDash([7, 6]);
     c.beginPath(); c.arc(x, y, 96, 0, 7); c.stroke(); c.setLineDash([]);
-    c.fillStyle = "rgba(199,116,0,.10)"; c.beginPath(); c.arc(x, y, 96, 0, 7); c.fill();
+    c.fillStyle = `rgba(${col},${st === "calm" ? .10 : .18})`;
+    c.beginPath(); c.arc(x, y, 96, 0, 7); c.fill();
     return;
   }
-  const hot = w.alert > 0.35;
-  c.fillStyle = hot ? "rgba(179,57,46,.26)" : "rgba(240,180,60,.19)";
+  const fill = st === "hunting" ? "rgba(179,57,46,.42)"
+             : st === "searching" ? "rgba(230,110,20,.36)" : "rgba(240,180,60,.24)";
+  const edge = st === "hunting" ? "rgba(150,30,20,.95)"
+             : st === "searching" ? "rgba(190,80,0,.95)" : "rgba(170,105,0,.8)";
+  c.fillStyle = fill;
   c.beginPath(); c.moveTo(x, y);
   c.arc(x, y, k.cone, w.angle - k.half, w.angle + k.half); c.closePath(); c.fill();
-  c.strokeStyle = hot ? "rgba(179,57,46,.85)" : "rgba(199,116,0,.65)"; c.lineWidth = 2.4;
+  if (st !== "calm") { // hot core: the part of the cone that is already sure
+    c.fillStyle = st === "hunting" ? "rgba(179,57,46,.35)" : "rgba(230,110,20,.28)";
+    c.beginPath(); c.moveTo(x, y);
+    c.arc(x, y, k.cone * 0.55, w.angle - k.half * 0.8, w.angle + k.half * 0.8);
+    c.closePath(); c.fill();
+  }
+  c.strokeStyle = edge; c.lineWidth = st === "hunting" ? 4.5 : st === "searching" ? 3.8 : 3;
   c.beginPath(); c.moveTo(x, y);
   c.lineTo(x + Math.cos(w.angle - k.half) * k.cone, y + Math.sin(w.angle - k.half) * k.cone);
   c.moveTo(x, y);
@@ -83,9 +100,15 @@ function drawPerson(c, x, y, coat, hat, face, scale = 1, opts = {}) {
   c.fillStyle = "#f0c297"; c.beginPath(); c.arc(x, y - 24 * s, 11 * s, 0, 7); c.fill();
   c.strokeStyle = "rgba(0,0,0,.3)"; c.lineWidth = 1.6; c.stroke();
   const ex = Math.cos(face) * 3.4 * s, ey = Math.sin(face) * 2 * s;
+  if (opts.blind) { // bought eye: blindfold band, no eyes to meet
+    c.fillStyle = "#0f7a6d"; c.fillRect(x - 12 * s, y - 29 * s, 24 * s, 9 * s);
+    c.fillStyle = "#f2c14e"; c.fillRect(x - 12 * s, y - 26 * s, 24 * s, 2.5 * s);
+  }
   c.fillStyle = INK;
-  c.beginPath(); c.arc(x - 4 * s + ex, y - 24 * s + ey, 1.8 * s, 0, 7); c.fill();
-  c.beginPath(); c.arc(x + 4 * s + ex, y - 24 * s + ey, 1.8 * s, 0, 7); c.fill();
+  if (!opts.blind) {
+    c.beginPath(); c.arc(x - 4 * s + ex, y - 24 * s + ey, 1.8 * s, 0, 7); c.fill();
+    c.beginPath(); c.arc(x + 4 * s + ex, y - 24 * s + ey, 1.8 * s, 0, 7); c.fill();
+  }
   if (opts.moustache) { c.fillRect(x - 6 * s, y - 18 * s, 12 * s, 3 * s); }
   c.fillStyle = hat;
   c.fillRect(x - 16 * s, y - 36 * s, 32 * s, 5 * s);           // brim
@@ -153,11 +176,35 @@ function drawScene(c, run, zone) {
     c.fillStyle = "#3da065"; c.beginPath(); c.arc(SX + tx - 14, SY + ty + 10, 18, 0, 7); c.fill();
     c.beginPath(); c.arc(SX + tx + 15, SY + ty + 9, 17, 0, 7); c.fill();
   }
+  // footprint trail (your route, fading) — stealth you can read
+  const trail = zone.player.trail || [];
+  trail.forEach((t, i) => {
+    const a = 0.28 + 0.5 * (i / Math.max(1, trail.length));
+    c.fillStyle = `rgba(90,64,32,${a})`;
+    for (const side of [-1, 1]) {
+      const fx = SX + t.x + Math.cos(t.face + Math.PI / 2) * 6 * side;
+      const fy = SY + t.y + 16 + Math.sin(t.face + Math.PI / 2) * 6 * side;
+      c.beginPath(); c.ellipse(fx, fy, 5.5, 8.5, t.face + Math.PI / 2, 0, 7); c.fill();
+    }
+  });
   for (const w of zone.wardens) drawCone(c, w);
+  // hide barrels: sneak beside one, cones lose you (hounds still smell)
+  for (const b of zone.barrels || []) {
+    const bx = SX + b.x, by = SY + b.y;
+    c.fillStyle = "rgba(60,45,20,.25)";
+    c.beginPath(); c.ellipse(bx, by + 22, 20, 6, 0, 0, 7); c.fill();
+    c.fillStyle = "#8a5a33"; rr(c, bx - 17, by - 20, 34, 42, 8); c.fill();
+    c.strokeStyle = "#5f3c1f"; c.lineWidth = 2.5; rr(c, bx - 17, by - 20, 34, 42, 8); c.stroke();
+    c.fillStyle = "#5f3c1f"; c.fillRect(bx - 17, by - 6, 34, 4); c.fillRect(bx - 17, by + 10, 34, 4);
+    c.fillStyle = PAPER; rr(c, bx - 21, by + 24, 42, 16, 8); c.fill();
+    c.strokeStyle = TEAL; c.lineWidth = 2; rr(c, bx - 21, by + 24, 42, 16, 8); c.stroke();
+    text(c, "HIDE", bx, by + 36, 11.5, TEAL, 900, "center");
+  }
   // exit gate
   const e = zone.exit;
-  c.fillStyle = "#14532d"; rr(c, SX + e.x - 4, SY + e.y - 16, e.w + 8, 30, 6); c.fill();
-  text(c, "EXIT", SX + e.x + e.w / 2, SY + e.y + 6, 19, "#d9f99d", 900, "center");
+  c.fillStyle = "#14532d"; rr(c, SX + e.x - 84, SY + e.y - 30, 132, 28, 7); c.fill();
+  c.strokeStyle = "#d9f99d"; c.lineWidth = 2.5; rr(c, SX + e.x - 84, SY + e.y - 30, 132, 28, 7); c.stroke();
+  text(c, "EXIT · UNSEEN ★", SX + e.x - 18, SY + e.y - 10, 15, "#d9f99d", 900, "center");
   c.fillStyle = "#7c4a21"; c.fillRect(SX + e.x + 2, SY + e.y + 14, 7, 30);
   c.fillRect(SX + e.x + e.w - 9, SY + e.y + 14, 7, 30);
   // loot sacks + ledger
@@ -175,6 +222,14 @@ function drawScene(c, run, zone) {
     text(c, `$${zone.def.ledger}`, SX + L.x, SY + L.y + 6, 15, "#fff3cf", 900, "center");
   }
   zone.def.crates.forEach((crate, i) => drawStall(c, crate, i));
+  // last-seen ghost: where a searching/hunting warden thinks you are
+  if (zone.lastSeen && zone.wardens.some(w => !w.paid && w.alert >= 0.35)) {
+    const gx = SX + zone.lastSeen.x, gy = SY + zone.lastSeen.y;
+    c.strokeStyle = "rgba(179,57,46,.85)"; c.lineWidth = 3; c.setLineDash([6, 5]);
+    c.beginPath(); c.arc(gx, gy - 6, 26, 0, 7); c.stroke(); c.setLineDash([]);
+    c.fillStyle = RED; rr(c, gx - 42, gy - 52, 84, 19, 9); c.fill();
+    text(c, "LAST SEEN", gx, gy - 38, 12.5, "#ffffff", 900, "center");
+  }
   // rings (coin/bell/smoke/bell-alarm)
   for (const r of zone.rings) {
     c.strokeStyle = r.color; c.globalAlpha = 1 - r.t / 1.1; c.lineWidth = 4;
@@ -197,7 +252,7 @@ function drawScene(c, run, zone) {
       text(c, "HOUND", x, y + 34, 12, "#5f3c1f", 900, "center");
     } else {
       drawPerson(c, x, y, w.paid ? "#9aa3ad" : k.color, k.hat, w.angle, 1.24,
-        { moustache: w.kind === "captain" || w.kind === "gatekeeper" });
+        { moustache: w.kind === "captain" || w.kind === "gatekeeper", blind: w.paid });
       text(c, w.name, x, y + 42, 14, INK, 900, "center");
     }
     // price tag
@@ -210,10 +265,24 @@ function drawScene(c, run, zone) {
     c.strokeStyle = w.paid ? TEAL : GOLD; c.lineWidth = 3; rr(c, x - tw / 2, y - 86, tw, 26, 13); c.stroke();
     text(c, label, x, y - 67, 17, w.paid ? "#ffffff" : "#8a5200", 900, "center");
     if (!w.paid && w.alert > 0.04) {
-      c.fillStyle = "rgba(255,250,240,.9)"; rr(c, x - 26, y - 58, 52, 9, 4); c.fill();
-      c.fillStyle = w.alert > 0.6 ? RED : GOLD;
-      rr(c, x - 26, y - 58, 52 * Math.min(1, w.alert), 9, 4); c.fill();
-      if (w.alert > 0.35) text(c, "!", x + 34, y - 44, 26, RED, 900, "center");
+      const st = coneState(w);
+      c.fillStyle = "rgba(255,250,240,.92)"; rr(c, x - 26, y - 58, 52, 10, 5); c.fill();
+      c.fillStyle = st === "hunting" ? RED : st === "searching" ? "#e66e14" : GOLD;
+      rr(c, x - 26, y - 58, 52 * Math.min(1, w.alert), 10, 5); c.fill();
+      if (st !== "calm") { // near-miss badge, legible at thumbnail size
+        const bx = x + 36, by = y - 74;
+        c.fillStyle = "#ffffff"; c.beginPath(); c.arc(bx, by, 15, 0, 7); c.fill();
+        c.strokeStyle = st === "hunting" ? RED : "#e66e14"; c.lineWidth = 4;
+        c.beginPath(); c.arc(bx, by, 15, 0, 7); c.stroke();
+        text(c, st === "hunting" ? "!" : "?", bx, by + 8, 22,
+          st === "hunting" ? RED : "#e66e14", 900, "center");
+        const word = st === "hunting" ? "HUNTING" : "SEARCHING";
+        c.font = "900 12px system-ui, sans-serif";
+        const ww = c.measureText(word).width + 16;
+        c.fillStyle = st === "hunting" ? RED : "#e66e14";
+        rr(c, x - ww / 2, y + 46, ww, 18, 9); c.fill();
+        text(c, word, x, y + 59, 12, "#ffffff", 900, "center");
+      }
     }
     if (w.paid) text(c, "paid · blind", x, y + 58, 12, TEAL, 800, "center");
   }
@@ -227,9 +296,14 @@ function drawScene(c, run, zone) {
   } else {
     if (p.smoke > 0) { c.fillStyle = "rgba(138,148,166,.45)";
       c.beginPath(); c.arc(px, py - 10, 52, 0, 7); c.fill(); }
+    if (p.sneak) {
+      c.strokeStyle = TEAL; c.lineWidth = 3; c.setLineDash([7, 5]);
+      c.beginPath(); c.ellipse(px, py + 26, 30, 11, 0, 0, 7); c.stroke(); c.setLineDash([]);
+    }
     drawPerson(c, px, py, p.disguise > 0 ? "#7a6a4f" : TEAL, "#083f38", p.face, 1.3,
       { sack: zone.carried > 0, ledger: zone.hasLedger });
-    text(c, p.disguise > 0 ? "YOU (COAT)" : "YOU", px, py + 44, 15, "#083f38", 900, "center");
+    text(c, p.disguise > 0 ? "YOU (COAT)" : p.sneak ? "YOU · SNEAKING" : "YOU",
+      px, py + 46, 15, "#083f38", 900, "center");
   }
   for (const f of zone.floaters)
     text(c, f.text, SX + f.x, SY + f.y, 18, f.color, 900, "center");
@@ -261,7 +335,10 @@ function drawRail(c, run, zone) {
     const y = ry + 36 + i * 21;
     c.fillStyle = w.paid ? TEAL : KINDS[w.kind].color;
     c.beginPath(); c.arc(X + 24, y - 5, 6, 0, 7); c.fill();
-    text(c, `${w.name} · ${KINDS[w.kind].label}`, X + 38, y, 13.5, w.paid ? MUTED : INK, 800);
+    const st = w.paid ? "BLIND" : coneState(w);
+    text(c, st === "hunting" || st === "searching"
+      ? `${w.name} · ${st.toUpperCase()}` : `${w.name} · ${KINDS[w.kind].label}`,
+      X + 38, y, 13.5, st === "hunting" ? RED : st === "searching" ? "#e66e14" : w.paid ? MUTED : INK, 800);
     text(c, w.paid ? "BLIND ✓" : `$${priceOf(run, zone, w)}`, X + W - 18, y, 14,
       w.paid ? TEAL : "#8a5200", 900, "right");
   });
@@ -312,7 +389,8 @@ function drawChoice(c, run, zone) {
     text(c, `${z.wardens.length} wardens · loot $${z.loot.reduce((a, b) => a + b, 0)} · ledger $${z.ledger}`,
       x + 18, y + 90, 15, "#8a5200", 900);
   });
-  text(c, "press 1 or 2", 512, 558, 15, MUTED, 800, "center");
+  text(c, FOOTER, 512, 546, 17, INK, 900, "center");
+  text(c, "press 1 or 2", 512, 565, 13, MUTED, 800, "center");
 }
 
 function drawEnd(c, run, zone) {

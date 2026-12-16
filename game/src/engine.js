@@ -34,7 +34,7 @@ export function loadZone(run, idx) {
   const def = ZONES[idx];
   const zone = {
     idx, def, bribesHere: 0, time: 0, carried: 0, hasLedger: false,
-    player: { x: 52, y: 340, vx: 0, vy: 0, face: -0.6, sneak: false, disguise: 0, barrel: false, smoke: 0 },
+    player: { x: 52, y: 340, vx: 0, vy: 0, face: -0.6, sneak: false, disguise: 0, barrel: false, smoke: 0, trail: [] },
     wardens: def.wardens.map((w, i) => ({
       ...w, id: i, homeX: w.x, homeY: w.y, angle: w.face * Math.PI / 180,
       paid: false, alert: 0, state: "calm", tx: w.x, ty: w.y, wait: i * 0.7,
@@ -46,7 +46,10 @@ export function loadZone(run, idx) {
     })),
     ledger: { x: 640, y: 150, taken: false },
     exit: { x: 648, y: 34, w: 44, h: 40 },
-    floaters: [], rings: [], choice: null, result: null,
+    floaters: [], rings: [], choice: null, result: null, lastSeen: null,
+    // Hide barrels: real cover — sneak beside one and cones lose you
+    // (hounds still smell you). Two per yard, tucked by the stalls.
+    barrels: [{ x: 58, y: 302 }, { x: 646, y: 314 }],
   };
   // Keep sacks out of crates.
   for (const s of zone.sacks) for (const c of def.crates)
@@ -73,6 +76,7 @@ export function sees(run, zone, w) {
     return d < scent ? clamp(1.25 - d / scent, 0, 1) : 0;
   }
   if (p.barrel) return 0;
+  if (p.sneak && zone.barrels.some(b => dist(b, p) < 38)) return 0; // hide-barrel cover
   if (p.disguise > 0 && w.kind !== "auditor") return 0;
   if (zone.player.smoke > 0 && d > 46) return 0;
   if (d > k.cone) return 0;
@@ -190,6 +194,12 @@ export function step(run, zone, input, dt) {
   p.x = clamp(p.x + mx / ml * speed * dt * (mx || my ? 1 : 0), 26, YARD.w - 26);
   p.y = clamp(p.y + my / ml * speed * dt * (mx || my ? 1 : 0), 26, YARD.h - 24);
   if (mx || my) { p.face = Math.atan2(my, mx); p.barrel = false; }
+  // Footprint trail: wardens hunt the last-seen ghost, you read your route.
+  const lastPrint = p.trail[p.trail.length - 1];
+  if (!lastPrint || Math.hypot(p.x - lastPrint.x, p.y - lastPrint.y) > 30) {
+    p.trail.push({ x: p.x, y: p.y, face: p.face });
+    if (p.trail.length > 36) p.trail.shift();
+  }
   for (const c of zone.def.crates) {
     if (p.x > c[0] - 14 && p.x < c[0] + c[2] + 14 && p.y > c[1] - 12 && p.y < c[1] + c[3] + 12) {
       const left = Math.abs(p.x - (c[0] - 14)), right = Math.abs(p.x - (c[0] + c[2] + 14));
@@ -224,7 +234,7 @@ export function step(run, zone, input, dt) {
     const vis = sees(run, zone, w);
     w.seen = vis > 0;
     if (vis > 0) {
-      w.everSaw = true;
+      w.everSaw = true; zone.lastSeen = { x: p.x, y: p.y };
       w.alert = clamp(w.alert + dt * vis * k.detect * (1 + run.heat / 160), 0, 1);
       const toP = Math.atan2(p.y - w.y, p.x - w.x);
       w.angle += clamp(angDiff(toP, w.angle), -2.4 * dt, 2.4 * dt);

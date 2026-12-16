@@ -35,48 +35,71 @@ function retry() {
 // ---- screenshot staging: real engine state, posed mid-decision ----
 function stageShot(n) {
   run = newRun();
+  const trailTo = (zone, pts) => {
+    zone.player.trail = pts.map(([x, y], i) => ({
+      x, y, face: i + 1 < pts.length
+        ? Math.atan2(pts[i + 1][1] - y, pts[i + 1][0] - x) : zone.player.face }));
+  };
   if (n === 1) {           // AUCTION FLOOR — the cover decision
     run.purse = 210; run.heat = 18; run.banked = 640; run.stars = 14; run.bribes = 7;
     run.done = [0, 1, 2, 3, 4, 5];
     zone = loadZone(run, 6);
     zone.carried = 180; zone.hasLedger = true; zone.ledger.taken = true;
     zone.sacks[0].taken = true; zone.sacks[1].taken = true;
-    const p = zone.player; p.x = 438; p.y = 202; p.face = -0.7;
+    const p = zone.player; p.x = 438; p.y = 202; p.face = -0.7; p.sneak = true;
     const by = name => zone.wardens.find(w => w.name === name);
-    by("MARA VOSS").x = 548; by("MARA VOSS").y = 128; by("MARA VOSS").angle = 2.55;
+    by("MARA VOSS").x = 532; by("MARA VOSS").y = 128; by("MARA VOSS").angle = 2.55;
     by("IVO").x = 292; by("IVO").y = 318; by("IVO").angle = -0.5;
-    by("VERA").x = 238; by("VERA").y = 138; by("VERA").angle = 0.65; by("VERA").alert = 0.42;
+    by("VERA").x = 238; by("VERA").y = 138; by("VERA").angle = 0.65; by("VERA").alert = 0.5;
     by("BRUNO").x = 146; by("BRUNO").y = 248; by("BRUNO").angle = -0.4;
-    by("PETRA").x = 592; by("PETRA").y = 104;
+    by("PETRA").x = 600; by("PETRA").y = 140;
+    zone.lastSeen = { x: 360, y: 252 };
+    trailTo(zone, [[628, 210], [590, 258], [545, 284], [500, 264], [468, 232], [438, 202]]);
     say(run, "LEDGER IN HAND — $340 RIDES ON THE NEXT PRICE YOU PAY.");
-  } else if (n === 2) {    // contract board / zone-order choice
+  } else if (n === 2) {    // NEAR MISS — hunting cone, alert decays if you break it
+    run.purse = 140; run.heat = 71; run.banked = 1180; run.stars = 24; run.bribes = 13;
+    run.done = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+    zone = loadZone(run, 10);
+    zone.carried = 120; zone.hasLedger = true; zone.ledger.taken = true;
+    const p = zone.player; p.x = 312; p.y = 212; p.face = -1.2; p.sneak = true;
+    const by = name => zone.wardens.find(w => w.name === name);
+    by("CORA").x = 408; by("CORA").y = 96; by("CORA").angle = 2.18; by("CORA").alert = 0.88;
+    by("MARA VOSS").x = 532; by("MARA VOSS").y = 196; by("MARA VOSS").angle = 2.9;
+    by("MARA VOSS").alert = 0.55;
+    by("HUGO").x = 196; by("HUGO").y = 322; by("HUGO").angle = -0.3;
+    by("SASKIA").x = 612; by("SASKIA").y = 322; by("SASKIA").angle = -2.4;
+    by("PIP").x = 120; by("PIP").y = 120; by("PIP").angle = 0.6; by("PIP").alert = 0.45;
+    zone.lastSeen = { x: 378, y: 242 };
+    zone.rings.push({ x: 408, y: 96, t: 0.45, color: "#b3392e" });
+    trailTo(zone, [[628, 196], [580, 250], [520, 286], [452, 282], [392, 248], [344, 226], [312, 212]]);
+    say(run, "NEAR MISS — CORA IS HUNTING. BREAK HER CONE: ALERT DECAYS, $330 STAYS YOURS.");
+  } else if (n === 3) {    // BLIND WALK-PAST — two eyes bought shut, rest repriced
+    run.purse = 96; run.heat = 48; run.banked = 1620; run.stars = 31; run.bribes = 17;
+    run.captainMemory = 2; run.done = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    zone = loadZone(run, 11);
+    zone.carried = 240; zone.hasLedger = true; zone.ledger.taken = true;
+    zone.bribesHere = 2;
+    const by = name => zone.wardens.find(w => w.name === name);
+    for (const name of ["VERA", "CORA"]) {
+      by(name).paid = true; by(name).state = "paid"; by(name).alert = 0;
+    }
+    by("VERA").x = 360; by("VERA").y = 252; by("VERA").angle = 0.4;
+    by("CORA").x = 430; by("CORA").y = 104; by("CORA").angle = 2.6;
+    by("MARA VOSS").x = 600; by("MARA VOSS").y = 238; by("MARA VOSS").angle = 2.9;
+    by("MARA VOSS").alert = 0.55;
+    by("ORIN").x = 520; by("ORIN").y = 330; by("ORIN").angle = -2.5;
+    by("FANG").x = 210; by("FANG").y = 322; by("FANG").angle = 0.2;
+    const p = zone.player; p.x = 512; p.y = 176; p.face = -0.55;
+    zone.lastSeen = { x: 438, y: 240 };
+    trailTo(zone, [[300, 322], [362, 294], [420, 250], [470, 210], [512, 176]]);
+    say(run, "TWO EYES BOUGHT SHUT — WALK PAST TO THE GATE. MARA REPRICED, SHE REMEMBERS.");
+  } else {                 // YARD MAP — 12-yard contract board, zone-order choice
     run.purse = 355; run.heat = 22; run.banked = 640; run.stars = 15; run.bribes = 8;
     run.done = [0, 1, 2, 3, 4, 5];
     zone = loadZone(run, 5);
     zone.result = { type: "clear", gained: 245, stars: 2 };
     zone.choice = [6, 7]; run.mode = "choice";
     say(run, "YARD CLEAR. CHOOSE THE NEXT PRICE OF SILENCE.");
-  } else if (n === 3) {    // AUDIT CHAPEL — coat on, auditors unimpressed
-    run.purse = 128; run.heat = 62; run.banked = 1180; run.stars = 24; run.bribes = 13;
-    run.toolUses = { coin: 2, smoke: 1, bell: 1, disguise: 1, barrel: 0 };
-    run.done = [0, 1, 2, 3, 4, 5, 6, 7, 8];
-    zone = loadZone(run, 9);
-    zone.carried = 150;
-    const p = zone.player; p.x = 392; p.y = 268; p.face = -0.9; p.disguise = 4.2;
-    zone.wardens[0].alert = 0.55;
-    say(run, "PORTER COAT ON — BUT AUDITORS COUNT FACES, NOT COATS.");
-  } else {                 // VOSS & SONS VAULT — one eye bought, rest repriced
-    run.purse = 96; run.heat = 48; run.banked = 1620; run.stars = 31; run.bribes = 17;
-    run.captainMemory = 2; run.done = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-    zone = loadZone(run, 11);
-    zone.carried = 240; zone.hasLedger = true; zone.ledger.taken = true;
-    zone.bribesHere = 1;
-    const vera = zone.wardens.find(w => w.name === "VERA");
-    vera.paid = true; vera.state = "paid";
-    const mara = zone.wardens.find(w => w.name === "MARA VOSS");
-    mara.alert = 0.78; mara.angle = 2.7;
-    const p = zone.player; p.x = 452; p.y = 236; p.face = -0.8;
-    say(run, "VERA IS BLIND. MARA VOSS JUST REPRICED — SHE REMEMBERS YOU.");
   }
   run.msgT = 99;
   draw(ctx, run, zone, ui);

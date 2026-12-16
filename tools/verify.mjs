@@ -2,7 +2,8 @@
 // Asserts the cover numbers are the code numbers, and that the bribery
 // economy really escalates (jealousy, tool repricing, caught loss).
 import { KINDS, TOOLS, ZONES, COUNTS, FOOTER, JEALOUSY } from "../game/src/data.js";
-import { newRun, loadZone, priceOf, toolPrice, bribe, step } from "../game/src/engine.js";
+import { newRun, loadZone, priceOf, toolPrice, bribe, step, sees } from "../game/src/engine.js";
+import { coneState } from "../game/src/render.js";
 
 let fails = 0;
 const check = (name, ok, detail = "") => {
@@ -61,6 +62,25 @@ for (const w of [...z3.wardens]) { const p = priceOf(run3, z3, w); spent += p; b
 const yardPays = z3.def.loot.reduce((a, b) => a + b, 0) + z3.def.ledger;
 check("buying every eye eats most of the vault", spent > yardPays * 0.6,
   `spent $${spent} vs yard pays $${yardPays}`);
+
+// Cone states + hide-barrel cover + bought eye sees nothing.
+check("cone states calm/searching/hunting",
+  coneState({ alert: 0.1 }) === "calm" && coneState({ alert: 0.5 }) === "searching" &&
+  coneState({ alert: 0.9 }) === "hunting");
+const run4 = newRun(); const z4 = loadZone(run4, 6);
+const vera4 = z4.wardens.find(w => w.name === "VERA");
+z4.player.x = vera4.x + Math.cos(vera4.angle) * 60;
+z4.player.y = vera4.y + Math.sin(vera4.angle) * 60;
+z4.player.sneak = false;
+const seenOpen = sees(run4, z4, vera4);
+z4.player.x = z4.barrels[0].x + 10; z4.player.y = z4.barrels[0].y;
+vera4.x = z4.player.x + 70; vera4.y = z4.player.y; vera4.angle = Math.PI;
+z4.player.sneak = true;
+check("hide barrel breaks the cone while sneaking",
+  seenOpen > 0 && sees(run4, z4, vera4) === 0,
+  `open ${seenOpen.toFixed(2)} -> hidden 0, ${z4.barrels.length} barrels/yard`);
+vera4.paid = true; z4.player.sneak = false;
+check("bought eye sees nothing", sees(run4, z4, vera4) === 0);
 
 console.log(fails ? `\n${fails} FAIL` : "\nALL CHECKS PASS");
 process.exit(fails ? 1 : 0);

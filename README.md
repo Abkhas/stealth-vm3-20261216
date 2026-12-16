@@ -21,7 +21,12 @@ Warden kinds are mechanically distinct: gatekeepers hold the gate,
 patrollers walk rounds, lanterns flood half the yard, hounds smell you
 through crates and coats, auditors count fast and ignore disguises,
 bellringers ring heat into every price, and the captain never gets
-cheaper. Between yards you choose the order of the next two contracts;
+cheaper. Cones read at a glance — calm amber, **SEARCHING** orange with a
+? badge, **HUNTING** red with a ! badge — and a last-seen ghost marks
+where they think you are; break the cone and the alert decays. Sneak
+beside a hide barrel and cones lose you (hounds still smell you), leave
+a footprint trail, and reach the EXIT unseen for the star. A bought
+warden wears a blindfold and casts no cone: walk straight past. Between yards you choose the order of the next two contracts;
 the yard you refuse hears about you.
 
 Play: open `game/index.html` in a desktop browser (or serve `game/`).
